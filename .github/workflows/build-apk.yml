@@ -1,0 +1,83 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Siapkan aset game (dari game-assets.zip)
+        run: |
+          if [ ! -f game-assets.zip ]; then
+            echo "::error::File game-assets.zip belum ada di repo. Upload dulu lewat Add file > Upload files."
+            exit 1
+          fi
+          unzip -q -o game-assets.zip
+          ls game assets
+
+      - name: Buat game.love
+        run: |
+          zip -9 -r game.love main.lua conf.lua cyf assets game
+          ls -lh game.love
+
+      - name: Ambil love-android
+        run: |
+          ok=0
+          for tag in 11.5a 11.5 11.4a; do
+            if git clone --recurse-submodules --shallow-submodules --depth 1 --branch "$tag" \
+                 https://github.com/love2d/love-android.git love-android; then
+              echo "Memakai love-android tag $tag"; ok=1; break
+            fi
+          done
+          [ "$ok" = "1" ] || { echo "Gagal clone love-android"; exit 1; }
+
+      - name: Sisipkan game & atur nama/orientasi
+        run: |
+          cd love-android
+          mkdir -p app/src/embed/assets
+          cp ../game.love app/src/embed/assets/game.love
+          echo "--- gradle.properties sebelum:"; cat gradle.properties || true
+          set_prop() {
+            key="$1"; val="$2"
+            if grep -q "^$key=" gradle.properties; then sed -i "s|^$key=.*|$key=$val|" gradle.properties
+            else echo "$key=$val" >> gradle.properties; fi
+          }
+          set_prop app.name "Stronger Than You"
+          set_prop app.application_id "com.cyfport.strongerthanyou"
+          set_prop app.orientation "sensorLandscape"
+          echo "--- gradle.properties sesudah:"; cat gradle.properties
+
+      - name: Build APK (arm64 + armv7)
+        run: |
+          cd love-android
+          chmod +x gradlew
+          ./gradlew assembleEmbedNoRecordDebug -Pandroid.injected.build.abi=armeabi-v7a,arm64-v8a --no-daemon --stacktrace
+
+      - name: Kumpulkan APK
+        run: |
+          mkdir -p out
+          find love-android/app/build/outputs/apk -name "*.apk" -exec cp {} out/StrongerThanYou.apk \;
+          ls -lh out
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: StrongerThanYou-apk
+          path: out/*.apk
+          
