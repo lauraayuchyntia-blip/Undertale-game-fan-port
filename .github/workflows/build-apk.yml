@@ -60,6 +60,7 @@ jobs:
             if grep -q "^$key=" gradle.properties; then sed -i "s|^$key=.*|$key=$val|" gradle.properties
             else echo "$key=$val" >> gradle.properties; fi
           }
+          sed -i '/^app.name_byte_array=/d' gradle.properties
           set_prop app.name "Stronger Than You"
           set_prop app.application_id "com.cyfport.strongerthanyou"
           set_prop app.orientation "sensorLandscape"
