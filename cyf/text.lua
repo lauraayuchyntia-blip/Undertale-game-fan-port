@@ -71,11 +71,12 @@ local function parseLine(t, str)
           st.color = (arg ~= "") and hexColor(arg) or nil
           consumed = true
         elseif name == "alpha" then
-          local a = tonumber(arg, 16)
-          if a then
-            local c = st.color or { 1, 1, 1, 1 }
-            st.color = { c[1], c[2], c[3], a / 255 }
-          end
+          -- mod ini memakai [alpha:0] / [alpha:1] sebagai sakelar (0 = sembunyi, 1 = tampil);
+          -- nilai lain dibaca sebagai heksadesimal 00-ff
+          local v
+          if arg == "0" or arg == "1" or arg:find("%.") then v = tonumber(arg)
+          else local h = tonumber(arg, 16); v = h and (h / 255) end
+          if v then st.ta = math.max(0, math.min(1, v)) end
           consumed = true
         elseif name == "w" then
           toks[#toks + 1] = { t = "w", n = tonumber(arg) or 1 }
@@ -106,7 +107,7 @@ local function parseLine(t, str)
         local c = str:sub(i, i + len - 1)
         toks[#toks + 1] = {
           t = "c", ch = c, font = st.font, color = st.color, instant = st.instant,
-          novoice = st.novoice, voice = st.voice, speed = st.speed,
+          novoice = st.novoice, voice = st.voice, speed = st.speed, ta = st.ta,
         }
         i = i + len - 1
       end
@@ -165,6 +166,18 @@ local function loadLine(t, idx)
   t._lineIdx = idx
   local str = t._lines[idx] or ""
   t._tokens = parseLine(t, str)
+  -- jika semua huruf punya alpha-tag yang sama (mis. teks diawali [alpha:0] lalu dimunculkan lewat
+  -- text.alpha), tag diabaikan. Hanya tag campuran (efek karaoke) yang dipakai per huruf.
+  do
+    local first, mixed = nil, false
+    for _, tok in ipairs(t._tokens) do
+      if tok.t == "c" and tok.ch ~= " " then
+        local v = tok.ta or 1
+        if first == nil then first = v elseif v ~= first then mixed = true break end
+      end
+    end
+    if not mixed then for _, tok in ipairs(t._tokens) do tok.ta = nil end end
+  end
   layoutTokens(t, t._tokens)
   t._shown = 0          -- jumlah token yang sudah tampil
   t._timer = 0
@@ -254,7 +267,7 @@ local function draw(t)
       local baseY = S.H - t._ly + tok.line * ls * sy + d.capH * sy      -- baseline (y-bawah)
       local drop = glyphDrop(d, tok.ch, g)
       local gy = baseY + drop * sy - g.h * sy
-      lg.setColor(c[1], c[2], c[3], a * (c[4] or 1))
+      lg.setColor(c[1], c[2], c[3], a * (c[4] or 1) * (tok.ta or 1))
       lg.draw(d.img, g.quad, t._lx + tok.x * sx, gy, 0, sx, sy)
     end
   end

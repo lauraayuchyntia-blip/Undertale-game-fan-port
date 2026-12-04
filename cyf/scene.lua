@@ -174,7 +174,11 @@ function Methods.Remove(s)
   if s._onRemove then s._onRemove(s) end
 end
 
-function Methods.Mask(s, mode) s._mask = mode or "box" end
+function Methods.Mask(s, mode)
+  mode = tostring(mode or "box"):lower()
+  if mode == "off" or mode == "none" then s._mask = nil return end
+  s._mask = mode
+end
 
 function Methods.SetVar(s, k, v) s._vars[k] = v end
 function Methods.GetVar(s, k) return s._vars[k] end
@@ -324,14 +328,29 @@ drawTree = function(s)
     return
   end
   local wx, wy, wr = worldTransform(s)
-  if s._mask then
+  local mode = s._mask
+  if mode then
+    -- stencil / invertedstencil: sprite mask tidak digambar. box / sprite / inverted*: mask tetap terlihat.
+    local inverted = mode:find("inverted", 1, true) ~= nil
+    local hidden = (mode == "stencil" or mode == "invertedstencil")
+    local box = mode:find("box", 1, true) ~= nil
+    if not hidden then drawSelf(s, wx, wy, wr) end
     lg.stencil(function()
-      lg.setShader(getDiscardShader())
       lg.setColor(1, 1, 1, 1)
-      lg.draw(s._img, wx, S.H - wy, -rad(wr), s.xscale, s.yscale, s._px * s._iw, (1 - s._py) * s._ih)
-      lg.setShader()
+      if box then
+        lg.push()
+        lg.translate(wx, S.H - wy)
+        lg.rotate(-rad(wr))
+        local w, h = s._iw * s.xscale, s._ih * s.yscale
+        lg.rectangle("fill", -s._px * w, -(1 - s._py) * h, w, h)
+        lg.pop()
+      else
+        lg.setShader(getDiscardShader())
+        lg.draw(s._img, wx, S.H - wy, -rad(wr), s.xscale, s.yscale, s._px * s._iw, (1 - s._py) * s._ih)
+        lg.setShader()
+      end
     end, "replace", 1, false)
-    lg.setStencilTest("greater", 0)
+    lg.setStencilTest(inverted and "equal" or "greater", 0)
     drawChildren(s)
     lg.setStencilTest()
   else
