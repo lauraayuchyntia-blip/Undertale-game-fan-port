@@ -15,6 +15,7 @@ local defaults = {
   dpadMode = "dpad",      -- "dpad" atau "stick"
   showFps = false,
   showErrors = true,
+  fullscreen = false,     -- default: tidak fullscreen (bilah sistem Android tetap terlihat)
   layout = nil,           -- posisi kontrol kustom
 }
 local data = {}

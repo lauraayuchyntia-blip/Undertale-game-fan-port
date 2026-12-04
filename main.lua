@@ -36,6 +36,8 @@ local function applySettings()
   Audio.refreshVolumes()
   W.hitboxScale = Settings.get("hitbox") or 1
   W.settings = Settings
+  local fs = Settings.get("fullscreen") and true or false
+  if love.window.getFullscreen() ~= fs then pcall(love.window.setFullscreen, fs, "desktop") end
   if canvas then canvas:setFilter(Settings.get("smooth") and "linear" or "nearest", Settings.get("smooth") and "linear" or "nearest") end
 end
 
@@ -60,7 +62,7 @@ local function buildMenus()
   menus.title = UI.newMenu("STRONGER THAN YOU", {
     { type = "button", label = "Mulai Game", action = startGame },
     { type = "button", label = "Pengaturan", action = function() prevMode = "title"; setMode("settings") end },
-    { type = "button", label = "Atur Posisi Kontrol", action = function() prevMode = "title"; setMode("layout") end },
+    { type = "button", label = "Atur Posisi Tombol", action = function() prevMode = "title"; setMode("layout") end },
     { type = "button", label = "Tentang", action = function() setMode("about") end },
     { type = "button", label = "Keluar", action = function() love.event.quit() end },
   })
@@ -68,7 +70,7 @@ local function buildMenus()
   menus.pause = UI.newMenu("PAUSE", {
     { type = "button", label = "Lanjutkan", action = function() setMode("game") end },
     { type = "button", label = "Pengaturan", action = function() prevMode = "pause"; setMode("settings") end },
-    { type = "button", label = "Atur Posisi Kontrol", action = function() prevMode = "pause"; setMode("layout") end },
+    { type = "button", label = "Atur Posisi Tombol", action = function() prevMode = "pause"; setMode("layout") end },
     { type = "button", label = "Mulai Ulang", action = function() Audio.resumeAll(); startGame() end },
     { type = "button", label = "Menu Utama", action = function() Audio.reset(); gameStarted = false; setMode("title") end },
   })
@@ -91,22 +93,23 @@ local function buildMenus()
     sl("Volume Musik", "musicVol", 0, 1, 0.05, pct),
     sl("Volume Efek Suara", "sfxVol", 0, 1, 0.05, pct),
     { type = "label", text = "-- Kontroler --" },
-    sl("Transparansi Kontrol", "ctrlOpacity", 0.15, 1, 0.05, pct),
-    sl("Ukuran Kontrol", "ctrlScale", 0.6, 1.6, 0.05, pct),
+    sl("Transparansi Tombol", "ctrlOpacity", 0.15, 1, 0.05, pct),
+    sl("Ukuran Tombol", "ctrlScale", 0.6, 1.6, 0.05, pct),
     { type = "choice", label = "Gaya Arah", options = { "D-Pad", "Stick" },
       get = function() return Settings.get("dpadMode") == "stick" and 2 or 1 end,
       set = function(i) Settings.set("dpadMode", i == 2 and "stick" or "dpad"); Settings.save() end },
-    tg("Getar saat tombol ditekan", "vibrate"),
-    { type = "button", label = "Atur Posisi Kontrol", action = function() setMode("layout") end },
+    tg("Getar tombol", "vibrate"),
+    { type = "button", label = "Atur Posisi Tombol", action = function() setMode("layout") end },
     { type = "label", text = "-- Tampilan & Performa --" },
-    { type = "choice", label = "Batas FPS Gambar", options = { "60", "30 (hemat baterai)" },
+    { type = "choice", label = "Batas FPS Gambar", options = { "60", "30" },
       get = function() return Settings.get("fpsCap") == 30 and 2 or 1 end,
       set = function(i) Settings.set("fpsCap", i == 2 and 30 or 60); Settings.save() end },
+    tg("Layar Penuh (Fullscreen)", "fullscreen"),
     tg("Penskalaan halus", "smooth"),
-    tg("Kurangi zoom/putar layar", "reduceZoom"),
+    tg("Kurangi zoom layar", "reduceZoom"),
     tg("Kurangi getar layar", "reduceShake"),
     tg("Tampilkan FPS", "showFps"),
-    tg("Tampilkan pesan error", "showErrors"),
+    tg("Tampilkan error", "showErrors"),
     { type = "label", text = "-- Gameplay --" },
     sl("Ukuran Hitbox Soul", "hitbox", 0.4, 1.5, 0.05, pct),
     { type = "button", label = "Kembalikan Default", action = function() Settings.reset(); applySettings() end },
@@ -309,7 +312,7 @@ local function layoutPointer(kind, x, y)
     end
     local best, bd
     for _, c in ipairs(Touch.controls(true, { "H", "N" })) do
-      local d = math.hypot(x - c.cx, y - c.cy)
+      local d = math.sqrt((x - c.cx) ^ 2 + (y - c.cy) ^ 2)
       if d <= c.r * 1.3 and (not bd or d < bd) then best, bd = c, d end
     end
     if best then editSel = best.id; menus.dragging = best.id end

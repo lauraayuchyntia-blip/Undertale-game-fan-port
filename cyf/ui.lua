@@ -23,14 +23,14 @@ end
 
 local function metrics()
   local W, H = love.graphics.getDimensions()
-  local rowH = math.floor(H / 9)
+  local rowH = math.floor(H / 10)
   return W, H, rowH
 end
 
 function Menu:layout()
   local W, H, rowH = metrics()
   local top = rowH * 1.6
-  local colW = math.min(W * 0.8, rowH * 12)
+  local colW = math.min(W * 0.94, rowH * 17)
   local x0 = (W - colW) / 2
   local rects = {}
   local y = top - self.scroll
@@ -49,11 +49,11 @@ function Menu:draw()
   local W, H = lg.getDimensions()
   local rects, rowH = self:layout()
   lg.setColor(1, 1, 1, 1)
-  lg.setFont(UI.font(rowH * 0.62))
+  lg.setFont(UI.font(rowH * 0.56))
   local tw = lg.getFont():getWidth(self.title)
   lg.print(self.title, (W - tw) / 2, rowH * 0.45)
   lg.setScissor(0, self.viewTop - 4, W, self.viewH + 8)
-  lg.setFont(UI.font(rowH * 0.46))
+  lg.setFont(UI.font(rowH * 0.40))
   local f = lg.getFont()
   for i, it in ipairs(self.items) do
     local r = rects[i]

@@ -7,7 +7,7 @@ function love.conf(t)
   t.window.width = 1280
   t.window.height = 720
   t.window.resizable = false
-  t.window.fullscreen = true
+  t.window.fullscreen = false
   t.window.fullscreentype = "desktop"
   t.window.vsync = 1
   t.window.msaa = 0
