@@ -15,6 +15,7 @@ local defaults = {
   dpadMode = "dpad",      -- "dpad" atau "stick"
   showFps = false,
   showErrors = true,
+  lang = "id",           -- bahasa menu/UI: "id" atau "en" (teks di dalam game tidak berubah)
   fullscreen = false,     -- default: tidak fullscreen (bilah sistem Android tetap terlihat)
   layout = nil,           -- posisi kontrol kustom
 }

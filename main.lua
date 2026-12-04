@@ -8,6 +8,7 @@ local Audio = require("cyf.audio")
 local Input = require("cyf.input")
 local Touch = require("cyf.touch")
 local UI = require("cyf.ui")
+local L = require("cyf.lang")
 local Engine = require("cyf.engine")
 
 local mode = "title"          -- title | game | pause | settings | layout | about
@@ -21,6 +22,10 @@ local editSel = nil           -- kontrol yang sedang diedit
 local gameStarted = false
 
 local STEP = 1 / 60
+local APP_VERSION = "1.2"
+local T = L.t
+local buildMenus, buildLayoutBar
+local copiedUntil = 0
 
 ------------------------------------------------------------------ util layar
 local function gameRect()
@@ -44,7 +49,7 @@ end
 local function setMode(m)
   if m == "pause" then Audio.pauseAll() end
   if mode == "pause" and m == "game" then Audio.resumeAll() end
-  if m ~= "settings" and m ~= "layout" then prevMode = m end
+  if m ~= "settings" and m ~= "layout" and not m:find("^set_") then prevMode = m end
   mode = m
 end
 
@@ -56,23 +61,53 @@ local function startGame()
 end
 
 ------------------------------------------------------------------ menu
-local function buildMenus()
+local function deviceInfo()
+  local ok, maj, min, rev = pcall(love.getVersion)
+  local W, H = love.graphics.getDimensions()
+  local lines = {
+    "App v" .. APP_VERSION,
+    "LOVE " .. (ok and string.format("%d.%d.%d", maj, min, rev) or "?"),
+    "OS: " .. tostring(love.system.getOS()),
+    string.format("Layar: %dx%d%s", W, H, Settings.get("fullscreen") and " (fullscreen)" or ""),
+    "Bahasa/Lang: " .. L.get(),
+  }
+  return table.concat(lines, "\n")
+end
+
+local function debugReport()
+  local out = { deviceInfo(), "", "Error terakhir: " .. tostring(Engine.lastError) , "", "Log:" }
+  for _, l in ipairs(U.getLog()) do out[#out + 1] = l end
+  return table.concat(out, "\n")
+end
+
+buildMenus = function()
   local function back() setMode(prevMode == "game" and "pause" or prevMode) end
+  local function go(name) return function() setMode(name) end end
+
+  local langItem = { type = "choice", label = T("language"), options = { L.names.id, L.names.en },
+    get = function() return L.get() == "en" and 2 or 1 end,
+    set = function(i)
+      Settings.set("lang", i == 2 and "en" or "id")
+      Settings.save()
+      buildMenus()
+      buildLayoutBar()
+    end }
 
   menus.title = UI.newMenu("STRONGER THAN YOU", {
-    { type = "button", label = "Mulai Game", action = startGame },
-    { type = "button", label = "Pengaturan", action = function() prevMode = "title"; setMode("settings") end },
-    { type = "button", label = "Atur Posisi Tombol", action = function() prevMode = "title"; setMode("layout") end },
-    { type = "button", label = "Tentang", action = function() setMode("about") end },
-    { type = "button", label = "Keluar", action = function() love.event.quit() end },
+    { type = "button", label = T("play"), action = startGame },
+    { type = "button", label = T("settings"), action = function() prevMode = "title"; setMode("settings") end },
+    { type = "button", label = T("layout_btn"), action = function() prevMode = "title"; setMode("layout") end },
+    { type = "button", label = T("about"), action = go("about") },
+    langItem,
+    { type = "button", label = T("quit"), action = function() love.event.quit() end },
   })
 
-  menus.pause = UI.newMenu("PAUSE", {
-    { type = "button", label = "Lanjutkan", action = function() setMode("game") end },
-    { type = "button", label = "Pengaturan", action = function() prevMode = "pause"; setMode("settings") end },
-    { type = "button", label = "Atur Posisi Tombol", action = function() prevMode = "pause"; setMode("layout") end },
-    { type = "button", label = "Mulai Ulang", action = function() Audio.resumeAll(); startGame() end },
-    { type = "button", label = "Menu Utama", action = function() Audio.reset(); gameStarted = false; setMode("title") end },
+  menus.pause = UI.newMenu(T("pause_title"), {
+    { type = "button", label = T("resume"), action = go("game") },
+    { type = "button", label = T("settings"), action = function() prevMode = "pause"; setMode("settings") end },
+    { type = "button", label = T("layout_btn"), action = function() prevMode = "pause"; setMode("layout") end },
+    { type = "button", label = T("restart"), action = function() Audio.resumeAll(); startGame() end },
+    { type = "button", label = T("main_menu"), action = function() Audio.reset(); gameStarted = false; setMode("title") end },
   })
 
   local function sl(label, key, min, max, step, fmt)
@@ -88,41 +123,80 @@ local function buildMenus()
   end
   local pct = function(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end
 
-  menus.settings = UI.newMenu("PENGATURAN", {
-    { type = "label", text = "-- Audio --" },
-    sl("Volume Musik", "musicVol", 0, 1, 0.05, pct),
-    sl("Volume Efek Suara", "sfxVol", 0, 1, 0.05, pct),
-    { type = "label", text = "-- Kontroler --" },
-    sl("Transparansi Tombol", "ctrlOpacity", 0.15, 1, 0.05, pct),
-    sl("Ukuran Tombol", "ctrlScale", 0.6, 1.6, 0.05, pct),
-    { type = "choice", label = "Gaya Arah", options = { "D-Pad", "Stick" },
-      get = function() return Settings.get("dpadMode") == "stick" and 2 or 1 end,
-      set = function(i) Settings.set("dpadMode", i == 2 and "stick" or "dpad"); Settings.save() end },
-    tg("Getar tombol", "vibrate"),
-    { type = "button", label = "Atur Posisi Tombol", action = function() setMode("layout") end },
-    { type = "label", text = "-- Tampilan & Performa --" },
-    { type = "choice", label = "Batas FPS Gambar", options = { "60", "30" },
-      get = function() return Settings.get("fpsCap") == 30 and 2 or 1 end,
-      set = function(i) Settings.set("fpsCap", i == 2 and 30 or 60); Settings.save() end },
-    tg("Layar Penuh (Fullscreen)", "fullscreen"),
-    tg("Penskalaan halus", "smooth"),
-    tg("Kurangi zoom layar", "reduceZoom"),
-    tg("Kurangi getar layar", "reduceShake"),
-    tg("Tampilkan FPS", "showFps"),
-    tg("Tampilkan error", "showErrors"),
-    { type = "label", text = "-- Gameplay --" },
-    sl("Ukuran Hitbox Soul", "hitbox", 0.4, 1.5, 0.05, pct),
-    { type = "button", label = "Kembalikan Default", action = function() Settings.reset(); applySettings() end },
-    { type = "button", label = "Kembali", action = back },
+  local function page(title, items)
+    return UI.newMenu(title, items, { label = T("back"), action = go("settings") })
+  end
+
+  menus.set_audio = page(T("t_audio"), {
+    sl(T("music_vol"), "musicVol", 0, 1, 0.05, pct),
+    sl(T("sfx_vol"), "sfxVol", 0, 1, 0.05, pct),
   })
 
-  menus.about = UI.newMenu("TENTANG", {
-    { type = "label", text = "Port Android dari mod CYF" },
-    { type = "label", text = "'Stronger Than You' (Sans Fight)." },
-    { type = "label", text = "Engine: LOVE2D + lapisan kompatibilitas CYF." },
-    { type = "label", text = "Font menu: Pixel Operator (SIL OFL)." },
-    { type = "button", label = "Kembali", action = function() setMode("title") end },
+  menus.set_ctrl = page(T("t_ctrl"), {
+    { type = "button", label = T("layout_edit"), arrow = true, action = go("layout") },
+    sl(T("opacity"), "ctrlOpacity", 0.15, 1, 0.05, pct),
+    sl(T("size_all"), "ctrlScale", 0.6, 1.6, 0.05, pct),
+    { type = "choice", label = T("dir_style"), options = { T("dpad"), T("stick") },
+      get = function() return Settings.get("dpadMode") == "stick" and 2 or 1 end,
+      set = function(i) Settings.set("dpadMode", i == 2 and "stick" or "dpad"); Settings.save() end },
+    tg(T("vibrate"), "vibrate"),
   })
+
+  menus.set_display = page(T("t_display"), {
+    tg(T("fullscreen"), "fullscreen"),
+    { type = "choice", label = T("fps_cap"), options = { "60", "30" },
+      get = function() return Settings.get("fpsCap") == 30 and 2 or 1 end,
+      set = function(i) Settings.set("fpsCap", i == 2 and 30 or 60); Settings.save() end },
+    tg(T("smooth"), "smooth"),
+    tg(T("reduce_zoom"), "reduceZoom"),
+    tg(T("reduce_shake"), "reduceShake"),
+    tg(T("show_fps"), "showFps"),
+    tg(T("show_errors"), "showErrors"),
+  })
+
+  menus.set_game = page(T("t_game"), {
+    sl(T("hitbox"), "hitbox", 0.4, 1.5, 0.05, pct),
+  })
+
+  menus.settings = UI.newMenu(T("settings_title"), {
+    langItem,
+    { type = "button", label = T("cat_audio"), arrow = true, action = go("set_audio") },
+    { type = "button", label = T("cat_ctrl"), arrow = true, action = go("set_ctrl") },
+    { type = "button", label = T("cat_display"), arrow = true, action = go("set_display") },
+    { type = "button", label = T("cat_game"), arrow = true, action = go("set_game") },
+    { type = "button", label = T("reset_all"), action = function() local lang = Settings.get("lang"); Settings.reset(); Settings.set("lang", lang); applySettings() end },
+  }, { label = T("back"), action = back })
+
+  menus.about = UI.newMenu(T("about_title"), {
+    { type = "label", text = T("about_game") },
+    { type = "text", text = T("about_game_text") },
+    { type = "label", text = T("about_controls") },
+    { type = "text", text = T("about_controls_text") },
+    { type = "label", text = T("about_credits") },
+    { type = "text", text = T("about_credits_text") },
+    { type = "label", text = T("about_tech") },
+    { type = "text", text = T("about_tech_text") },
+    { type = "label", text = T("about_legal") },
+    { type = "text", text = T("about_legal_text") },
+    { type = "label", text = T("about_device") },
+    { type = "text", text = deviceInfo },
+    { type = "button", label = function() return (love.timer.getTime() < copiedUntil) and T("copied") or T("copy_debug") end,
+      action = function()
+        pcall(love.system.setClipboardText, debugReport())
+        copiedUntil = love.timer.getTime() + 2
+      end },
+    { type = "button", label = T("view_log"), arrow = true, action = function()
+        local lines = U.getLog()
+        local items = {}
+        if #lines == 0 then
+          items[1] = { type = "text", text = T("log_empty") }
+        else
+          items[1] = { type = "text", text = table.concat(lines, "\n") }
+        end
+        menus.log = UI.newMenu(T("log_title"), items, { label = T("back"), action = go("about") })
+        setMode("log")
+      end },
+  }, { label = T("back"), action = go("title") })
 end
 
 ------------------------------------------------------------------ LÖVE callbacks
@@ -227,7 +301,7 @@ local function drawLayoutEditor()
   end
   lg.setFont(UI.font(Ht * 0.045))
   lg.setColor(1, 1, 1, 1)
-  lg.printf("Seret kontrol untuk memindah. Ketuk untuk memilih, lalu atur ukuran di bawah.", Wd * 0.1, Ht * 0.02, Wd * 0.8, "center")
+  lg.printf(T("layout_hint"), Wd * 0.1, Ht * 0.02, Wd * 0.8, "center")
   menus.layoutBar:draw()
 end
 
@@ -256,7 +330,7 @@ function love.draw()
 end
 
 ------------------------------------------------------------------ editor layout
-local function buildLayoutBar()
+buildLayoutBar = function()
   local bar = { items = {} }
   local function size()
     local lay = Settings.get("layout")
@@ -272,22 +346,23 @@ local function buildLayoutBar()
       local y0 = Ht * 0.88
       local bw, bh = Wd * 0.2, Ht * 0.1
       local btns = {
-        { "Kecil", Wd * 0.30 }, { "Besar", Wd * 0.50 }, { "Reset", Wd * 0.72 }, { "Selesai", Wd * 0.88 },
+        { "small", T("smaller"), Wd * 0.30 }, { "big", T("bigger"), Wd * 0.50 },
+        { "reset", T("reset"), Wd * 0.72 }, { "done", T("done"), Wd * 0.88 },
       }
       lg.setFont(UI.font(Ht * 0.04))
       menus.layoutBtns = {}
       for i, b in ipairs(btns) do
-        local x = b[2] - bw / 2
+        local x = b[3] - bw / 2
         if i == 4 then x = Wd * 0.99 - bw end
         lg.setColor(0.15, 0.15, 0.15, 1)
         lg.rectangle("fill", x, y0, bw * 0.85, bh)
         lg.setColor(1, 1, 1, 1)
         lg.rectangle("line", x, y0, bw * 0.85, bh)
-        lg.printf(b[1], x, y0 + bh * 0.25, bw * 0.85, "center")
-        menus.layoutBtns[i] = { x = x, y = y0, w = bw * 0.85, h = bh, name = b[1] }
+        lg.printf(b[2], x, y0 + bh * 0.25, bw * 0.85, "center")
+        menus.layoutBtns[i] = { x = x, y = y0, w = bw * 0.85, h = bh, id = b[1] }
       end
       lg.setColor(1, 1, 0, 1)
-      lg.print(editSel and ("Dipilih: " .. editSel:gsub("^k_", "")) or "Pilih kontrol", Wd * 0.02, y0 + bh * 0.25)
+      lg.print(editSel and (T("selected") .. (editSel:gsub("^k_", ""))) or T("choose"), Wd * 0.02, y0 + bh * 0.25)
     end,
   }
 end
@@ -300,11 +375,11 @@ local function layoutPointer(kind, x, y)
       if x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h then
         local id = editSel
         local lay = Settings.get("layout")
-        if b.name == "Selesai" then Settings.save(); Touch.editing = false; setMode(prevMode == "game" and "pause" or prevMode) return end
-        if b.name == "Reset" then Touch.resetLayout(); Settings.save() return end
+        if b.id == "done" then Settings.save(); Touch.editing = false; setMode(prevMode == "game" and "pause" or prevMode) return end
+        if b.id == "reset" then Touch.resetLayout(); Settings.save() return end
         if id then
           local cur = (lay and lay[id]) or Touch.DEFAULT[id] or { x = 0.9, y = 0.2, s = 0.7 }
-          local ns = cur.s * (b.name == "Besar" and 1.12 or 0.89)
+          local ns = cur.s * (b.id == "big" and 1.12 or 0.89)
           Touch.setLayout(id, nil, nil, math.max(0.3, math.min(2.5, ns)))
         end
         return
@@ -328,7 +403,7 @@ end
 ------------------------------------------------------------------ input pointer
 local function activeMenu()
   if mode == "pause" then return menus.pause end
-  if mode == "title" or mode == "settings" or mode == "about" then return menus[mode] end
+  if mode == "title" or mode == "settings" or mode == "about" or mode == "log" or mode:find("^set_") then return menus[mode] end
 end
 
 local function pointer(kind, x, y)
@@ -349,8 +424,10 @@ function love.keypressed(key)
   if key == "escape" or key == "androidback" or key == "ac back" then
     if mode == "game" then setMode("pause")
     elseif mode == "pause" then setMode("game")
+    elseif mode:find("^set_") then setMode("settings")
     elseif mode == "settings" or mode == "layout" then
       Settings.save(); setMode(prevMode == "game" and "pause" or prevMode)
+    elseif mode == "log" then setMode("about")
     elseif mode == "about" then setMode("title") end
   end
 end
