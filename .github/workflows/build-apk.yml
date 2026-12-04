@@ -1,5 +1,8 @@
 name: Build Android APK
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [ main, master ]
@@ -70,7 +73,8 @@ jobs:
         run: |
           cd love-android
           chmod +x gradlew
-          ./gradlew assembleEmbedNoRecordDebug -Pandroid.injected.build.abi=armeabi-v7a,arm64-v8a --no-daemon --stacktrace
+          set -o pipefail
+          ./gradlew assembleEmbedNoRecordDebug -Pandroid.injected.build.abi=armeabi-v7a,arm64-v8a --no-daemon --stacktrace 2>&1 | tee ../build.log
 
       - name: Kumpulkan APK
         run: |
@@ -89,3 +93,24 @@ jobs:
         with:
           name: StrongerThanYou-apk
           path: out/*.apk
+
+      - name: Simpan log ke branch ci-logs (agar bisa dibaca untuk debugging)
+        if: always()
+        run: |
+          mkdir -p /tmp/logs
+          {
+            echo "== run: ${{ github.run_id }}"
+            echo "== gradle.properties"; cat love-android/gradle.properties 2>&1
+            echo "== ringkasan error build.log"; grep -nE "FAILED|error:|Error|BUILD|What went wrong" build.log 2>&1 | head -60
+            echo "== build.log (300 baris terakhir)"; tail -300 build.log 2>&1
+            echo "== folder love-android/app/build"; find love-android/app/build -maxdepth 5 -type d 2>&1 | head -100
+            echo "== file apk/aab"; find love-android -type f \( -name "*.apk" -o -name "*.aab" \) 2>&1
+          } > /tmp/logs/build-log.txt 2>&1 || true
+          cd /tmp/logs
+          git init -q
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          git checkout -q -b ci-logs
+          git add build-log.txt
+          git commit -q -m "build log"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-logs
