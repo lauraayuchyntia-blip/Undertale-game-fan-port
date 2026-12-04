@@ -51,7 +51,8 @@ jobs:
           mkdir -p app/src/embed/assets
           cp ../game.love app/src/embed/assets/game.love
 
-          APP_BYTES=$(python3 -c 'print("{" + ",".join(str(b) for b in "Stronger Than You".encode("utf-8")) + "}")')
+          # Hapus app.name_byte_array agar tidak bentrok dengan app.name
+          sed -i '/^app\.name_byte_array=/d' gradle.properties
 
           set_prop() {
             key="$1"; val="$2"
@@ -63,7 +64,6 @@ jobs:
           }
 
           set_prop app.name "Stronger Than You"
-          set_prop app.name_byte_array "$APP_BYTES"
           set_prop app.application_id "com.cyfport.strongerthanyou"
           set_prop app.orientation "sensorLandscape"
 
