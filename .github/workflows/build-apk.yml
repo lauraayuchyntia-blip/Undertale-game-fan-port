@@ -75,7 +75,13 @@ jobs:
       - name: Kumpulkan APK
         run: |
           mkdir -p out
-          find love-android/app/build/outputs/apk -name "*.apk" -exec cp {} out/StrongerThanYou.apk \;
+          echo "--- isi love-android/app/build (diagnostik):"
+          find love-android/app/build -maxdepth 4 -type d 2>/dev/null | head -60 || true
+          echo "--- semua file .apk / .aab:"
+          find love-android -type f \( -name "*.apk" -o -name "*.aab" \) 2>/dev/null || true
+          APK=$(find love-android -type f -name "*.apk" -not -path "*/intermediates/*" | head -1)
+          if [ -z "$APK" ]; then echo "::error::APK tidak ditemukan, lihat diagnostik di atas"; exit 1; fi
+          cp "$APK" out/StrongerThanYou.apk
           ls -lh out
 
       - name: Upload APK
