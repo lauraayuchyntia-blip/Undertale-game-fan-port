@@ -22,19 +22,18 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Terima lisensi Android SDK (SDK bawaan runner)
+      - name: Setup Android SDK & NDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          echo "ANDROID_HOME=$ANDROID_HOME"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;25.2.9519653" "build-tools;34.0.0" "platforms;android-34"
 
       - name: Siapkan aset game (dari game-assets.zip)
         run: |
           if [ ! -f game-assets.zip ]; then
-            echo "::error::File game-assets.zip belum ada di repo. Upload dulu lewat Add file > Upload files."
+            echo "::error::File game-assets.zip belum ada di repo."
             exit 1
           fi
           unzip -q -o game-assets.zip
-          ls game assets
 
       - name: Buat game.love
         run: |
@@ -43,48 +42,51 @@ jobs:
 
       - name: Ambil love-android
         run: |
-          ok=0
-          for tag in 11.5a 11.5 11.4a; do
-            if git clone --recurse-submodules --shallow-submodules --depth 1 --branch "$tag" \
-                 https://github.com/love2d/love-android.git love-android; then
-              echo "Memakai love-android tag $tag"; ok=1; break
-            fi
-          done
-          [ "$ok" = "1" ] || { echo "Gagal clone love-android"; exit 1; }
+          git clone --recurse-submodules --shallow-submodules --depth 1 --branch 11.5a \
+            https://github.com/love2d/love-android.git love-android
 
       - name: Sisipkan game & atur nama/orientasi
         run: |
           cd love-android
           mkdir -p app/src/embed/assets
           cp ../game.love app/src/embed/assets/game.love
-          echo "--- gradle.properties sebelum:"; cat gradle.properties || true
+
+          # Konversi nama aplikasi ke byte array sesuai format love-android 11.5+
+          APP_BYTES=$(python3 -c 'print(",".join(str(b) for b in "Stronger Than You".encode("utf-8")))')
+
           set_prop() {
             key="$1"; val="$2"
-            if grep -q "^$key=" gradle.properties; then sed -i "s|^$key=.*|$key=$val|" gradle.properties
-            else echo "$key=$val" >> gradle.properties; fi
+            if grep -q "^$key=" gradle.properties; then
+              sed -i "s|^$key=.*|$key=$val|" gradle.properties
+            else
+              echo "$key=$val" >> gradle.properties
+            fi
           }
-          sed -i '/^app.name_byte_array=/d' gradle.properties
+
           set_prop app.name "Stronger Than You"
+          set_prop app.name_byte_array "$APP_BYTES"
           set_prop app.application_id "com.cyfport.strongerthanyou"
           set_prop app.orientation "sensorLandscape"
-          echo "--- gradle.properties sesudah:"; cat gradle.properties
 
-      - name: Build APK (arm64 + armv7)
+      - name: Build APK
         run: |
           cd love-android
           chmod +x gradlew
           set -o pipefail
-          ./gradlew assembleEmbedNoRecordDebug -Pandroid.injected.build.abi=armeabi-v7a,arm64-v8a --no-daemon --stacktrace 2>&1 | tee ../build.log
+          ./gradlew assembleEmbedNoRecordDebug --no-daemon --stacktrace 2>&1 | tee ../build.log
 
       - name: Kumpulkan APK
         run: |
           mkdir -p out
-          echo "--- isi love-android/app/build (diagnostik):"
-          find love-android/app/build -maxdepth 4 -type d 2>/dev/null | head -60 || true
-          echo "--- semua file .apk / .aab:"
-          find love-android -type f \( -name "*.apk" -o -name "*.aab" \) 2>/dev/null || true
-          APK=$(find love-android -type f -name "*.apk" -not -path "*/intermediates/*" | head -1)
-          if [ -z "$APK" ]; then echo "::error::APK tidak ditemukan, lihat diagnostik di atas"; exit 1; fi
+          # Ambil APK arm64-v8a (64-bit) atau universal jika tersedia
+          APK=$(find love-android/app/build/outputs/apk -type f -name "*arm64-v8a*.apk" | head -1)
+          if [ -z "$APK" ]; then
+            APK=$(find love-android/app/build/outputs/apk -type f -name "*.apk" | head -1)
+          fi
+          if [ -z "$APK" ]; then
+            echo "::error::APK tidak ditemukan"
+            exit 1
+          fi
           cp "$APK" out/StrongerThanYou.apk
           ls -lh out
 
@@ -94,17 +96,14 @@ jobs:
           name: StrongerThanYou-apk
           path: out/*.apk
 
-      - name: Simpan log ke branch ci-logs (agar bisa dibaca untuk debugging)
+      - name: Simpan log ke branch ci-logs
         if: always()
         run: |
           mkdir -p /tmp/logs
           {
             echo "== run: ${{ github.run_id }}"
-            echo "== gradle.properties"; cat love-android/gradle.properties 2>&1
-            echo "== ringkasan error build.log"; grep -nE "FAILED|error:|Error|BUILD|What went wrong" build.log 2>&1 | head -60
-            echo "== build.log (300 baris terakhir)"; tail -300 build.log 2>&1
-            echo "== folder love-android/app/build"; find love-android/app/build -maxdepth 5 -type d 2>&1 | head -100
-            echo "== file apk/aab"; find love-android -type f \( -name "*.apk" -o -name "*.aab" \) 2>&1
+            grep -nE "FAILED|error:|Error|BUILD|What went wrong" build.log 2>&1 | head -60
+            tail -200 build.log 2>&1
           } > /tmp/logs/build-log.txt 2>&1 || true
           cd /tmp/logs
           git init -q
