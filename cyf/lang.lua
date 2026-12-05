@@ -37,6 +37,11 @@ D.id = {
   about_device = "-- Info Perangkat --",
   copy_debug = "Salin Info Debug", copied = "Tersalin!", view_log = "Lihat Log Error",
   log_title = "LOG", log_empty = "Belum ada log.",
+  progress = "Statistik & Progres", progress_title = "STATISTIK",
+  p_plays = "Pertarungan dimulai", p_cleared = "Sampai ending & credits", p_deaths = "Kalah (Game Over)",
+  p_best = "Waktu tercepat sampai ending", p_nohit = "Tamat mode No Hit", p_noheal = "Tamat mode No Heal",
+  p_credits = "Credits sudah dilihat", yes = "Ya", no = "Belum",
+  view_credits = "Lihat Credits", reset_progress = "Hapus Progres", reset_confirm = "Ketuk lagi untuk menghapus",
 }
 
 D.en = {
@@ -69,6 +74,11 @@ D.en = {
   about_device = "-- Device Info --",
   copy_debug = "Copy Debug Info", copied = "Copied!", view_log = "View Error Log",
   log_title = "LOG", log_empty = "No log yet.",
+  progress = "Stats & Progress", progress_title = "STATS",
+  p_plays = "Fights started", p_cleared = "Reached the ending & credits", p_deaths = "Defeats (Game Over)",
+  p_best = "Fastest time to the ending", p_nohit = "Cleared No Hit mode", p_noheal = "Cleared No Heal mode",
+  p_credits = "Credits seen", yes = "Yes", no = "Not yet",
+  view_credits = "Watch Credits", reset_progress = "Erase Progress", reset_confirm = "Tap again to erase",
 }
 
 function L.get()

@@ -9,6 +9,7 @@ local Input = require("cyf.input")
 local Touch = require("cyf.touch")
 local UI = require("cyf.ui")
 local L = require("cyf.lang")
+local Progress = require("cyf.progress")
 local Engine = require("cyf.engine")
 
 local mode = "title"          -- title | game | pause | settings | layout | about
@@ -22,10 +23,11 @@ local editSel = nil           -- kontrol yang sedang diedit
 local gameStarted = false
 
 local STEP = 1 / 60
-local APP_VERSION = "1.2"
+local APP_VERSION = "1.3"
 local T = L.t
 local buildMenus, buildLayoutBar
 local copiedUntil = 0
+local eraseArmedUntil = 0
 
 ------------------------------------------------------------------ util layar
 local function gameRect()
@@ -97,6 +99,7 @@ buildMenus = function()
     { type = "button", label = T("play"), action = startGame },
     { type = "button", label = T("settings"), action = function() prevMode = "title"; setMode("settings") end },
     { type = "button", label = T("layout_btn"), action = function() prevMode = "title"; setMode("layout") end },
+    { type = "button", label = T("progress"), action = go("progress") },
     { type = "button", label = T("about"), action = go("about") },
     langItem,
     { type = "button", label = T("quit"), action = function() love.event.quit() end },
@@ -166,6 +169,31 @@ buildMenus = function()
     { type = "button", label = T("cat_game"), arrow = true, action = go("set_game") },
     { type = "button", label = T("reset_all"), action = function() local lang = Settings.get("lang"); Settings.reset(); Settings.set("lang", lang); applySettings() end },
   }, { label = T("back"), action = back })
+
+  local function yn(v) return v and T("yes") or T("no") end
+  menus.progress = UI.newMenu(T("progress_title"), {
+    { type = "text", text = function()
+        local d = Progress.data
+        return table.concat({
+          T("p_plays") .. ": " .. (d.plays or 0),
+          T("p_cleared") .. ": " .. (d.cleared or 0),
+          T("p_deaths") .. ": " .. (d.deaths or 0),
+          T("p_best") .. ": " .. Progress.formatTime(d.bestTime),
+          T("p_nohit") .. ": " .. yn(d.noHit),
+          T("p_noheal") .. ": " .. yn(d.noHeal),
+          T("p_credits") .. ": " .. yn(d.creditsSeen),
+        }, "\n")
+      end },
+    { type = "button", label = T("view_credits"), action = function()
+        Engine.startCredits(); gameStarted = true; acc = 0; setMode("game")
+      end },
+    { type = "button",
+      label = function() return (love.timer.getTime() < eraseArmedUntil) and T("reset_confirm") or T("reset_progress") end,
+      action = function()
+        if love.timer.getTime() < eraseArmedUntil then Progress.reset(); eraseArmedUntil = 0
+        else eraseArmedUntil = love.timer.getTime() + 3 end
+      end },
+  }, { label = T("back"), action = go("title") })
 
   menus.about = UI.newMenu(T("about_title"), {
     { type = "label", text = T("about_game") },
@@ -403,7 +431,7 @@ end
 ------------------------------------------------------------------ input pointer
 local function activeMenu()
   if mode == "pause" then return menus.pause end
-  if mode == "title" or mode == "settings" or mode == "about" or mode == "log" or mode:find("^set_") then return menus[mode] end
+  if mode == "title" or mode == "settings" or mode == "about" or mode == "log" or mode == "progress" or mode:find("^set_") then return menus[mode] end
 end
 
 local function pointer(kind, x, y)
@@ -428,7 +456,7 @@ function love.keypressed(key)
     elseif mode == "settings" or mode == "layout" then
       Settings.save(); setMode(prevMode == "game" and "pause" or prevMode)
     elseif mode == "log" then setMode("about")
-    elseif mode == "about" then setMode("title") end
+    elseif mode == "about" or mode == "progress" then setMode("title") end
   end
 end
 function love.keyreleased(key) Input.keyDown[key] = nil end
