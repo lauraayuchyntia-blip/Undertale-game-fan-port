@@ -8,6 +8,7 @@ local W = require("cyf.world")
 local Audio = require("cyf.audio")
 local Input = require("cyf.input")
 local Settings = require("cyf.settings")
+local Progress = require("cyf.progress")
 
 local E = {}
 E.state = "NONE"
@@ -211,8 +212,37 @@ function E.startWaves()
       wenv.Encounter = E.encProxy
       local wave = { name = name, env = wenv, ended = false }
       E.waves[#E.waves + 1] = wave
+      E.onWaveStart(name)
       runFile(wenv, path)
     end
+  end
+end
+
+-- statistik progres: dipanggil tiap wave baru dimulai
+function E.onWaveStart(name)
+  local prev = E.currentWave
+  E.currentWave = name
+  if name == "Wave" then
+    E.fightStart = W.time
+    Progress.add("plays", 1)
+  elseif name == "Gameover" then
+    Progress.add("deaths", 1)
+  elseif name == "Credits" then
+    if prev == "Wave" then
+      Progress.recordClear(W.time - (E.fightStart or W.time), E.encEnv and E.encEnv.Mode)
+    end
+    Progress.markCredits()
+  end
+end
+
+-- mulai game langsung ke Credits (seperti menekan C di layar peringatan)
+function E.startCredits()
+  E.start()
+  local w = E.waves[1]
+  if w and w.name == "Warning" then
+    w.env.bye = true
+    w.env.to = "Credits"
+    w.env.wavetimer = math.max(w.env.wavetimer or 0, 181)
   end
 end
 
@@ -256,6 +286,8 @@ function E.start()
   E.errors = {}
   E.lastError = nil
   E.state = "NONE"
+  E.currentWave = nil
+  E.fightStart = nil
   globalVars = {}
   W.hitboxScale = Settings.get("hitbox") or 1
   E.base = newBase()

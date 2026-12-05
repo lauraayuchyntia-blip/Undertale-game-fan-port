@@ -119,11 +119,15 @@ end
 function Methods.SetParent(s, p)
   if p == nil or p == s then return end
   if type(p) == "table" and p._bullet and not p._isSprite then p = p.sprite end
+  -- CYF (Unity SetParent dengan worldPositionStays = true): posisi & rotasi di layar dipertahankan
+  local wx, wy, wr = worldTransform(s)
   detach(s)
-  local oldLayer = s._layerObj
   s._parent = p
   s._layerObj = p._layerObj
   p._children[#p._children + 1] = s
+  local _, _, pr = worldTransform(p)
+  s.rotation = wr - pr
+  Methods.MoveToAbs(s, wx, wy)
 end
 
 function Methods.SendToTop(s)
